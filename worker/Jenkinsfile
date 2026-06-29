@@ -1,17 +1,25 @@
 pipeline {
 
-    agent {
-        docker {
-            image 'maven:3.9.8-sapmachine-21'
-            args '-v $HOME/.m2:/root/.m2'
-        }
-    }
+    agent none
 
     stages {
 
         stage('build') {
+
+            when {
+                changeset "**/worker/**"
+            }
+
+            agent {
+                docker {
+                    image 'maven:3.9.8-sapmachine-21'
+                    args '-v $HOME/.m2:/root/.m2'
+                }
+            }
+
             steps {
-                echo 'building worker app'
+                echo 'Compiling worker app..'
+
                 dir('worker') {
                     sh 'mvn compile'
                 }
@@ -19,8 +27,21 @@ pipeline {
         }
 
         stage('test') {
+
+            when {
+                changeset "**/worker/**"
+            }
+
+            agent {
+                docker {
+                    image 'maven:3.9.8-sapmachine-21'
+                    args '-v $HOME/.m2:/root/.m2'
+                }
+            }
+
             steps {
-                echo 'running unit tests on worker app'
+                echo 'Running Unit Tests on worker app..'
+
                 dir('worker') {
                     sh 'mvn clean test'
                 }
@@ -28,24 +49,48 @@ pipeline {
         }
 
         stage('package') {
+
+            when {
+                branch 'master'
+                changeset "**/worker/**"
+            }
+
+            agent {
+                docker {
+                    image 'maven:3.9.8-sapmachine-21'
+                    args '-v $HOME/.m2:/root/.m2'
+                }
+            }
+
             steps {
-                echo 'packaging worker app into a jar file'
+                echo 'Packaging worker app'
+
                 dir('worker') {
                     sh 'mvn package -DskipTests'
 
-                    archiveArtifacts artifacts: '**/target/*.jar',
-                                     fingerprint: true
+                    archiveArtifacts(
+                        artifacts: '**/target/*.jar',
+                        fingerprint: true
+                    )
                 }
             }
         }
 
         stage('docker-package') {
+
+            when {
+                branch 'master'
+                changeset "**/worker/**"
+            }
+
             agent any
 
             steps {
+
                 echo 'Packaging worker app with docker'
 
                 script {
+
                     docker.withRegistry(
                         'https://index.docker.io/v1/',
                         'dockerlogin'
@@ -57,6 +102,7 @@ pipeline {
                         )
 
                         workerImage.push()
+                        workerImage.push("${env.BRANCH_NAME}")
                         workerImage.push("latest")
                     }
                 }
@@ -65,8 +111,10 @@ pipeline {
     }
 
     post {
+
         always {
-            echo 'the job is complete'
+            echo 'Building multibranch pipeline for worker is completed..'
         }
     }
 }
+``
